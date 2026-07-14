@@ -1,0 +1,22 @@
+function $(id){return document.getElementById(id)}
+function hideAlert(id){const el=$(id);if(el)el.className='alert'}
+function fieldErr(id,msg){const inp=$(id),err=$(id+'-err');inp?.classList.add('is-error');if(err){err.textContent=msg;err.classList.add('show')}}
+function clearErr(id){const inp=$(id),err=$(id+'-err');inp?.classList.remove('is-error');err?.classList.remove('show')}
+function toggleEye(inputId,iconId){const inp=$(inputId),ico=$(iconId);inp.type=inp.type==='password'?'text':'password';ico.className=inp.type==='password'?'ti ti-eye':'ti ti-eye-off'}
+const RULES=[{id:'len',test:p=>p.length>=8},{id:'upper',test:p=>/[A-Z]/.test(p)},{id:'lower',test:p=>/[a-z]/.test(p)},{id:'num',test:p=>/[0-9]/.test(p)},{id:'sym',test:p=>/[^A-Za-z0-9]/.test(p)}];
+const STRENGTH=[{color:'#e24b4a',label:'Débil'},{color:'#ef9f27',label:'Regular'},{color:'#639922',label:'Buena'},{color:'#1d9e75',label:'Fuerte'}];
+function getTipo(){return document.querySelector('input[name="tipo_contrasena"]:checked')?.value||'segura'}
+function onTipoChange(){const tipo=getTipo(),wrap=$('strength-wrap'),badge=$('insecure-badge'),inp=$('r-pw'),optS=$('opt-segura'),optI=$('opt-insegura');if(tipo==='segura'){if(wrap)wrap.style.display='';if(badge)badge.style.display='none';if(inp)inp.placeholder='Crea una contraseña segura';optS?.classList.add('pw-type-selected');optI?.classList.remove('pw-type-selected');updateStrength()}else{if(wrap)wrap.style.display='none';if(badge)badge.style.display='flex';if(inp)inp.placeholder='Ej: 12345';optS?.classList.remove('pw-type-selected');optI?.classList.add('pw-type-selected')}}
+function updateStrength(){if(getTipo()!=='segura')return;const pw=$('r-pw')?.value??'',passed=RULES.filter(r=>r.test(pw)).length,s=STRENGTH[Math.min(passed-1,3)]||STRENGTH[0];for(let i=0;i<4;i++){const bar=$('sb'+i);if(bar)bar.style.background=i<passed?s.color:'#ece7e1'}const lbl=$('strength-label');if(lbl){lbl.textContent=pw?s.label:'';lbl.style.color=s.color}RULES.forEach(r=>{const li=$('rl-'+r.id);if(!li)return;const ico=li.querySelector('i');if(r.test(pw)){li.classList.add('ok');ico.className='ti ti-circle-check'}else{li.classList.remove('ok');ico.className='ti ti-circle'}})}
+async function doLogin(e){e.preventDefault();await dbReady;const email=$('l-email').value.trim().toLowerCase(),pw=$('l-pw').value,user=read(DB.users).find(x=>x.email===email);if(!user||!(await verifyPassword(pw,user.password)))return showAlert('login-alert','error','Correo o contraseña incorrectos.');setSession({id:user.id,nombre:user.nombre,apellido:user.apellido,email:user.email,admin:!!user.admin});showAlert('login-alert','success','¡Bienvenido, '+user.nombre+'!');setTimeout(()=>location.href=user.admin?'admin.html':'dashboard.html',500)}
+async function doRegister(e){
+  e.preventDefault();await dbReady;hideAlert('reg-alert');['r-nombre','r-apellido','r-email','r-pw','r-confirm'].forEach(clearErr);
+  const nombre=$('r-nombre').value.trim(),apellido=$('r-apellido').value.trim(),email=$('r-email').value.trim().toLowerCase(),pw=$('r-pw').value,confirm=$('r-confirm').value,tipo=getTipo();let ok=true;
+  if(!nombre){fieldErr('r-nombre','Obligatorio');ok=false}if(!apellido){fieldErr('r-apellido','Obligatorio');ok=false}if(!email){fieldErr('r-email','El correo es obligatorio');ok=false}else if(!/\S+@\S+\.\S+/.test(email)){fieldErr('r-email','Correo no válido');ok=false}
+  if(!pw){fieldErr('r-pw','La contraseña es obligatoria');ok=false}else if(tipo==='segura'&&!RULES.every(r=>r.test(pw))){fieldErr('r-pw','La contraseña no cumple todos los requisitos');ok=false}
+  if(!confirm){fieldErr('r-confirm','Confirma tu contraseña');ok=false}else if(confirm!==pw){fieldErr('r-confirm','Las contraseñas no coinciden');ok=false}
+  if(read(DB.users).some(x=>x.email===email)){fieldErr('r-email','Ese correo ya está registrado');ok=false}if(!ok)return;
+  const btn=$('r-btn');btn.disabled=true;btn.textContent='Cifrando y registrando…';
+  try{const passwordHash=await hashPassword(pw),users=read(DB.users);users.push({id:Date.now(),nombre,apellido,email,password:passwordHash,tipo,admin:false,createdAt:new Date().toISOString()});write(DB.users,users);showAlert('reg-alert','success','Cuenta creada. La contraseña se guardó con hash y salt aleatorio.');setTimeout(()=>location.href='index.html',1300)}catch(err){showAlert('reg-alert','error',err.message||'No fue posible proteger la contraseña.');btn.disabled=false;btn.textContent='Crear cuenta'}
+}
+document.addEventListener('DOMContentLoaded',onTipoChange);
